@@ -43,3 +43,7 @@ cd src
 - [GitHub 原始碼](https://github.com/loficattery-creator/android-bt-remote)
 - [版本與 APK 下載](https://github.com/loficattery-creator/android-bt-remote/releases)
 - [建置紀錄](https://github.com/loficattery-creator/android-bt-remote/actions)
+
+## 自動建置
+
+推送至 `main`、`feat/**`、`fix/**` 或 `release/**` 分支時，GitHub Actions 會自動建置 Debug APK。也可在 Actions 的「Android APK」工作流程中手動執行建置。
