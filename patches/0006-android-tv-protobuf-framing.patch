@@ -1,1 +1,144 @@
-From 1c286a9 Mon Sep 17 00:00:00 2001
+From 1c286a91676173c8dd0efb1b6a2fbd4c45edcf38 Mon Sep 17 00:00:00 2001
+From: test <test@example.com>
+Date: Mon, 7 Dec 2026 16:24:26 +0000
+Subject: [PATCH] feat: add bounded protobuf frame codec for Android TV remote
+
+---
+ .../data/tv/protocol/DelimitedProtobuf.kt     | 71 +++++++++++++++++++
+ .../data/tv/protocol/DelimitedProtobufTest.kt | 47 ++++++++++++
+ 2 files changed, 118 insertions(+)
+ create mode 100644 app/src/main/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobuf.kt
+ create mode 100644 app/src/test/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobufTest.kt
+
+diff --git a/app/src/main/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobuf.kt b/app/src/main/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobuf.kt
+new file mode 100644
+index 0000000..42e025a
+--- /dev/null
++++ b/app/src/main/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobuf.kt
+@@ -0,0 +1,71 @@
++package com.atharok.btremote.data.tv.protocol
++
++import java.io.EOFException
++import java.io.InputStream
++import java.io.OutputStream
++
++/**
++ * Reads and writes protobuf messages framed with a varint32 length prefix.
++ * Android TV Remote v2 uses this framing on both pairing and remote sockets.
++ */
++internal object DelimitedProtobuf {
++    const val DEFAULT_MAX_MESSAGE_SIZE: Int = 1024 * 1024
++
++    fun write(output: OutputStream, message: ByteArray) {
++        require(message.isNotEmpty()) { "A protobuf frame cannot be empty" }
++        writeVarint32(output, message.size)
++        output.write(message)
++        output.flush()
++    }
++
++    /** Returns null only when the stream is cleanly closed before a new frame starts. */
++    fun read(
++        input: InputStream,
++        maxMessageSize: Int = DEFAULT_MAX_MESSAGE_SIZE
++    ): ByteArray? {
++        require(maxMessageSize > 0) { "maxMessageSize must be positive" }
++        val first = input.read()
++        if (first < 0) return null
++
++        var length = first and 0x7f
++        var shift = 7
++        var current = first
++        var count = 1
++        while (current and 0x80 != 0) {
++            if (count == 5) throw IllegalArgumentException("Malformed protobuf length prefix")
++            current = input.read()
++            if (current < 0) throw EOFException("Truncated protobuf length prefix")
++            if (count == 4 && current and 0xf8 != 0) {
++                throw IllegalArgumentException("Protobuf frame length exceeds Int range")
++            }
++            length = length or ((current and 0x7f) shl shift)
++            shift += 7
++            count++
++        }
++
++        if (length <= 0) throw IllegalArgumentException("Invalid empty protobuf frame")
++        if (length > maxMessageSize) {
++            throw IllegalArgumentException("Protobuf frame exceeds limit: $length bytes")
++        }
++
++        val payload = ByteArray(length)
++        var offset = 0
++        while (offset < length) {
++            val read = input.read(payload, offset, length - offset)
++            if (read < 0) throw EOFException("Truncated protobuf frame: $offset/$length bytes")
++            if (read == 0) continue
++            offset += read
++        }
++        return payload
++    }
++
++    private fun writeVarint32(output: OutputStream, value: Int) {
++        require(value > 0) { "Frame length must be positive" }
++        var remaining = value
++        while (remaining and 0x7f.inv() != 0) {
++            output.write((remaining and 0x7f) or 0x80)
++            remaining = remaining ushr 7
++        }
++        output.write(remaining)
++    }
++}
+diff --git a/app/src/test/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobufTest.kt b/app/src/test/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobufTest.kt
+new file mode 100644
+index 0000000..fe515be
+--- /dev/null
++++ b/app/src/test/java/com/atharok/btremote/data/tv/protocol/DelimitedProtobufTest.kt
+@@ -0,0 +1,47 @@
++package com.atharok.btremote.data.tv.protocol
++
++import org.junit.Assert.assertArrayEquals
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertThrows
++import org.junit.Test
++import java.io.ByteArrayInputStream
++import java.io.ByteArrayOutputStream
++import java.io.EOFException
++
++class DelimitedProtobufTest {
++    @Test fun roundTripsSingleByteLength() {
++        val message = byteArrayOf(0x08, 0x01)
++        val output = ByteArrayOutputStream()
++        DelimitedProtobuf.write(output, message)
++        assertArrayEquals(message, DelimitedProtobuf.read(ByteArrayInputStream(output.toByteArray())))
++    }
++
++    @Test fun roundTripsMultiByteLength() {
++        val message = ByteArray(300) { (it and 0xff).toByte() }
++        val output = ByteArrayOutputStream()
++        DelimitedProtobuf.write(output, message)
++        assertArrayEquals(message, DelimitedProtobuf.read(ByteArrayInputStream(output.toByteArray())))
++    }
++
++    @Test fun cleanEndOfStreamReturnsNull() {
++        assertNull(DelimitedProtobuf.read(ByteArrayInputStream(byteArrayOf())))
++    }
++
++    @Test fun truncatedPrefixFails() {
++        assertThrows(EOFException::class.java) {
++            DelimitedProtobuf.read(ByteArrayInputStream(byteArrayOf(0x80.toByte())))
++        }
++    }
++
++    @Test fun truncatedPayloadFails() {
++        assertThrows(EOFException::class.java) {
++            DelimitedProtobuf.read(ByteArrayInputStream(byteArrayOf(0x03, 0x08, 0x01)))
++        }
++    }
++
++    @Test fun oversizedFrameIsRejectedBeforeAllocation() {
++        assertThrows(IllegalArgumentException::class.java) {
++            DelimitedProtobuf.read(ByteArrayInputStream(byteArrayOf(0x05)), maxMessageSize = 4)
++        }
++    }
++}
+-- 
+2.47.3
