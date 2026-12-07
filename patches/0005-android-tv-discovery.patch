@@ -1,81 +1,136 @@
-From 93912a74736d98533d6ad1db72fcf38b6e1c832a Mon Sep 17 00:00:00 2001
-From: loficattery-creator <loficattery@gmail.com>
-Date: Mon, 7 Dec 2026 16:12:55 +0000
-Subject: [PATCH] Add common multi-brand TV protocol contract
+From 29708517395b3f7e3606503fb524c30acff2297a Mon Sep 17 00:00:00 2001
+From: test <test@example.com>
+Date: Mon, 7 Dec 2026 16:19:18 +0000
+Subject: [PATCH] feat: add Android TV Remote v2 service discovery
 
 ---
- .../atharok/btremote/data/tv/TvProtocol.kt    | 65 +++++++++++++++++++
- 1 file changed, 65 insertions(+)
- create mode 100644 app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt
+ app/src/main/AndroidManifest.xml              |   2 +
+ .../data/tv/discovery/AndroidTvDiscovery.kt   | 104 ++++++++++++++++++
+ 2 files changed, 106 insertions(+)
+ create mode 100644 app/src/main/java/com/atharok/btremote/data/tv/discovery/AndroidTvDiscovery.kt
 
-diff --git a/app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt b/app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 498c507..d58c318 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -23,6 +23,8 @@
+     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+         android:usesPermissionFlags="neverForLocation"
+         tools:targetApi="s" />
++    <uses-permission android:name="android.permission.INTERNET" />
++    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+diff --git a/app/src/main/java/com/atharok/btremote/data/tv/discovery/AndroidTvDiscovery.kt b/app/src/main/java/com/atharok/btremote/data/tv/discovery/AndroidTvDiscovery.kt
 new file mode 100644
-index 0000000..ef123ad
+index 0000000..4ebb4b9
 --- /dev/null
-+++ b/app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt
-@@ -0,0 +1,65 @@
-+package com.atharok.btremote.data.tv
++++ b/app/src/main/java/com/atharok/btremote/data/tv/discovery/AndroidTvDiscovery.kt
+@@ -0,0 +1,104 @@
++package com.atharok.btremote.data.tv.discovery
 +
-+/** Supported transport families. A device may expose more than one transport. */
-+enum class TvProtocolType {
-+    ANDROID_TV_REMOTE_V2,
-+    ANDROID_TV_REMOTE_V1,
-+    SAMSUNG_TIZEN,
-+    LG_WEBOS,
-+    ROKU_ECP,
-+    BLUETOOTH_HID,
-+    MANUAL_OR_UNKNOWN
-+}
-+
-+/** Capabilities are reported by the connected adapter, never inferred from brand alone. */
-+data class TvProtocolCapabilities(
-+    val remoteKeys: Boolean = false,
-+    val textInput: Boolean = false,
-+    val unicodeTextInput: Boolean = false,
-+    val pointerInput: Boolean = false,
-+    val mediaKeys: Boolean = false,
-+    val powerControl: Boolean = false
-+)
-+
-+data class TvDevice(
-+    val id: String,
-+    val name: String,
-+    val address: String,
-+    val protocol: TvProtocolType,
-+    val model: String? = null
-+)
-+
-+enum class TvRemoteKey {
-+    POWER, HOME, BACK, UP, DOWN, LEFT, RIGHT, OK,
-+    MENU, VOLUME_UP, VOLUME_DOWN, MUTE,
-+    PLAY_PAUSE, PLAY, PAUSE, STOP, REWIND, FAST_FORWARD
-+}
-+
-+data class TvConnection(
-+    val device: TvDevice,
-+    val capabilities: TvProtocolCapabilities
-+)
-+
-+sealed class TvProtocolResult {
-+    data class Success(val connection: TvConnection? = null) : TvProtocolResult()
-+    data class Failure(val reason: String, val cause: Throwable? = null) : TvProtocolResult()
-+}
++import android.content.Context
++import android.net.nsd.NsdManager
++import android.net.nsd.NsdServiceInfo
++import java.io.Closeable
++import java.util.concurrent.atomic.AtomicBoolean
 +
 +/**
-+ * Common contract for brand-specific TV transports.
-+ * Implementations must advertise only features verified for the connected device/firmware.
++ * Discovers Android TV / Google TV Remote v2 services on the local network.
++ *
++ * Discovery is deliberately separate from Bluetooth HID discovery. Finding this service
++ * only identifies a candidate endpoint; pairing and negotiated capabilities must still
++ * succeed before the app offers network text input or remote controls.
 + */
-+interface TvProtocol {
-+    val type: TvProtocolType
++class AndroidTvDiscovery(context: Context) : Closeable {
 +
-+    suspend fun discover(): List<TvDevice>
++    data class Device(
++        val name: String,
++        val hostAddress: String,
++        val port: Int,
++    )
 +
-+    suspend fun connect(device: TvDevice): TvProtocolResult
++    interface Listener {
++        fun onDeviceFound(device: Device)
++        fun onDiscoveryError(code: Int)
++        fun onDiscoveryStopped()
++    }
 +
-+    suspend fun disconnect()
++    private val manager = context.applicationContext
++        .getSystemService(Context.NSD_SERVICE) as NsdManager
++    private val started = AtomicBoolean(false)
++    @Volatile private var discoveryListener: NsdManager.DiscoveryListener? = null
 +
-+    suspend fun sendKey(key: TvRemoteKey): TvProtocolResult
++    /** Starts mDNS discovery for the Android TV Remote v2 service. */
++    @Synchronized
++    fun start(listener: Listener) {
++        if (!started.compareAndSet(false, true)) return
 +
-+    /** Sends a complete Unicode string only when the adapter explicitly supports it. */
-+    suspend fun sendText(text: String): TvProtocolResult
++        val callback = object : NsdManager.DiscoveryListener {
++            override fun onDiscoveryStarted(serviceType: String) = Unit
++
++            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
++                if (!serviceInfo.serviceType.contains(SERVICE_TYPE.trimEnd('.'), ignoreCase = true)) return
++                resolve(serviceInfo, listener)
++            }
++
++            override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
++
++            override fun onDiscoveryStopped(serviceType: String) {
++                started.set(false)
++                discoveryListener = null
++                listener.onDiscoveryStopped()
++            }
++
++            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
++                started.set(false)
++                discoveryListener = null
++                listener.onDiscoveryError(errorCode)
++                runCatching { manager.stopServiceDiscovery(this) }
++            }
++
++            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
++                started.set(false)
++                discoveryListener = null
++                listener.onDiscoveryError(errorCode)
++            }
++        }
++        discoveryListener = callback
++        manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, callback)
++    }
++
++    @Suppress("DEPRECATION")
++    private fun resolve(service: NsdServiceInfo, listener: Listener) {
++        manager.resolveService(service, object : NsdManager.ResolveListener {
++            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
++                listener.onDiscoveryError(errorCode)
++            }
++
++            override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
++                val address = serviceInfo.host?.hostAddress ?: return
++                listener.onDeviceFound(
++                    Device(
++                        name = serviceInfo.serviceName,
++                        hostAddress = address,
++                        port = serviceInfo.port,
++                    ),
++                )
++            }
++        })
++    }
++
++    @Synchronized
++    fun stop() {
++        val callback = discoveryListener ?: return
++        runCatching { manager.stopServiceDiscovery(callback) }
++    }
++
++    override fun close() = stop()
++
++    companion object {
++        const val SERVICE_TYPE = "_androidtvremote2._tcp."
++    }
 +}
+-- 
+2.47.3
