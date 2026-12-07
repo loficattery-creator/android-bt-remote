@@ -10,11 +10,24 @@ git am --whitespace=nowarn --keep-non-patch ../patches/*.patch
 
 cp -R ../res/. app/src/main/res/
 
-# Generate Taiwan Traditional Chinese resources from the maintained Chinese source.
+# Generate Taiwan Traditional Chinese resources using OpenCC's Python API.
 python3 -m venv /tmp/opencc-venv
 /tmp/opencc-venv/bin/pip install --quiet opencc-python-reimplemented
 mkdir -p app/src/main/res/values-zh-rTW app/src/main/res/values-b+zh+Hant+TW
-/tmp/opencc-venv/bin/opencc -i app/src/main/res/values-zh-rCN/strings.xml -o app/src/main/res/values-zh-rTW/strings.xml -c s2twp
+/tmp/opencc-venv/bin/python - <<'PY'
+from pathlib import Path
+from opencc import OpenCC
+
+source = Path("app/src/main/res/values-zh-rCN/strings.xml")
+target = Path("app/src/main/res/values-zh-rTW/strings.xml")
+if not source.is_file():
+    raise SystemExit(f"Missing Chinese source strings: {source}")
+converter = OpenCC("s2twp")
+target.write_text(converter.convert(source.read_text(encoding="utf-8")), encoding="utf-8")
+Path("app/src/main/res/values-b+zh+Hant+TW/strings.xml").write_text(
+    target.read_text(encoding="utf-8"), encoding="utf-8"
+)
+PY
 rm -rf /tmp/opencc-venv
 cp app/src/main/res/values-zh-rTW/strings.xml app/src/main/res/values-b+zh+Hant+TW/strings.xml
 sed -i 's|applicationId = "[^"]*"|applicationId = "io.github.jqssun.btremote"|' app/build.gradle.kts
