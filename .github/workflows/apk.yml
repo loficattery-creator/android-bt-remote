@@ -42,6 +42,19 @@ jobs:
           cd src
           ./gradlew assembleDefaultDebug --stacktrace
 
+      - name: 打包完整原始碼（含子模組與已套用修改）
+        run: |
+          zip -r android-bt-remote-source.zip . \
+            -x '.git/*' 'src/.git' 'src/.git/*' 'src/.gradle/*' 'src/app/build/*'
+
+      - name: 上傳完整原始碼 ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: bluetooth-hid-remote-source
+          path: android-bt-remote-source.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: 上傳 APK 建置成果
         uses: actions/upload-artifact@v4
         with:
