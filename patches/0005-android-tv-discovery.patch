@@ -1,0 +1,81 @@
+From 93912a74736d98533d6ad1db72fcf38b6e1c832a Mon Sep 17 00:00:00 2001
+From: loficattery-creator <loficattery@gmail.com>
+Date: Mon, 7 Dec 2026 16:12:55 +0000
+Subject: [PATCH] Add common multi-brand TV protocol contract
+
+---
+ .../atharok/btremote/data/tv/TvProtocol.kt    | 65 +++++++++++++++++++
+ 1 file changed, 65 insertions(+)
+ create mode 100644 app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt
+
+diff --git a/app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt b/app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt
+new file mode 100644
+index 0000000..ef123ad
+--- /dev/null
++++ b/app/src/main/java/com/atharok/btremote/data/tv/TvProtocol.kt
+@@ -0,0 +1,65 @@
++package com.atharok.btremote.data.tv
++
++/** Supported transport families. A device may expose more than one transport. */
++enum class TvProtocolType {
++    ANDROID_TV_REMOTE_V2,
++    ANDROID_TV_REMOTE_V1,
++    SAMSUNG_TIZEN,
++    LG_WEBOS,
++    ROKU_ECP,
++    BLUETOOTH_HID,
++    MANUAL_OR_UNKNOWN
++}
++
++/** Capabilities are reported by the connected adapter, never inferred from brand alone. */
++data class TvProtocolCapabilities(
++    val remoteKeys: Boolean = false,
++    val textInput: Boolean = false,
++    val unicodeTextInput: Boolean = false,
++    val pointerInput: Boolean = false,
++    val mediaKeys: Boolean = false,
++    val powerControl: Boolean = false
++)
++
++data class TvDevice(
++    val id: String,
++    val name: String,
++    val address: String,
++    val protocol: TvProtocolType,
++    val model: String? = null
++)
++
++enum class TvRemoteKey {
++    POWER, HOME, BACK, UP, DOWN, LEFT, RIGHT, OK,
++    MENU, VOLUME_UP, VOLUME_DOWN, MUTE,
++    PLAY_PAUSE, PLAY, PAUSE, STOP, REWIND, FAST_FORWARD
++}
++
++data class TvConnection(
++    val device: TvDevice,
++    val capabilities: TvProtocolCapabilities
++)
++
++sealed class TvProtocolResult {
++    data class Success(val connection: TvConnection? = null) : TvProtocolResult()
++    data class Failure(val reason: String, val cause: Throwable? = null) : TvProtocolResult()
++}
++
++/**
++ * Common contract for brand-specific TV transports.
++ * Implementations must advertise only features verified for the connected device/firmware.
++ */
++interface TvProtocol {
++    val type: TvProtocolType
++
++    suspend fun discover(): List<TvDevice>
++
++    suspend fun connect(device: TvDevice): TvProtocolResult
++
++    suspend fun disconnect()
++
++    suspend fun sendKey(key: TvRemoteKey): TvProtocolResult
++
++    /** Sends a complete Unicode string only when the adapter explicitly supports it. */
++    suspend fun sendText(text: String): TvProtocolResult
++}
