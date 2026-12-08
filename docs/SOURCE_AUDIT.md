@@ -38,7 +38,7 @@
 - 有 `app/src/main/res/values-zh-rCN/strings.xml`，但未見 `values-zh-rTW`。
 - `app/src/main/res/xml/locales_config.xml` 列出 `zh-CN`，未列出 `zh-TW`。
 - 預設英文資源有 260 個字串鍵；簡體中文資源有 226 個字串鍵，存在未翻譯項目需補齊。
-- 這可解釋繁體中文選項未正常顯示的其中一個直接原因：專案未宣告台灣繁體語系資源及 locale。
+- 專案未宣告台灣繁體語系資源及 locale，這是繁體中文選項未正常顯示的直接待修項目。
 
 ## 更新功能現況
 
@@ -51,6 +51,15 @@
 - 只有電視宣告支援 IME feature 時才使用文字批次編輯；不支援時回退 Bluetooth HID。
 - 不安裝本專案的電視端 App、IME 或其他接收程式。
 - 不可宣稱所有品牌／型號都支援原生 Android TV Remote v2。
+
+## GitHub 主 repo 與子模組結構（重要）
+
+- GitHub 主 repo：`loficattery-creator/android-bt-remote`。
+- 開發分支：`feat/wifi-text-input`。
+- 主 repo 的 `.gitmodules` 將 `src` 指向 `https://gitlab.com/Atharok/BtRemote.git`；`src` 是 Git submodule gitlink，不是主 repo 中可直接透過一般 Contents API 修改的資料夾。
+- 本次上傳的 ZIP 是子模組原始碼封存檔。不能把 `app/src/main/...` 的修改誤寫到主 repo 根目錄，也不能以文件提交冒充 App 程式碼已修改。
+- 為達成「GitHub 為主」，下一個必要工程步驟是將這份 GPL-3.0 子模組原始碼正式鏡像／遷移到使用者 GitHub 帳號下的獨立 source repository，再將主 repo 的 submodule URL 與 gitlink 固定到該 GitHub repository 的精確 commit。必須完整保留授權、上游來源及 commit 對照紀錄。
+- 在 GitHub source repository 尚未建立並確認前，不宣稱繁體語系檔已整合到可建置的 App source。
 
 ## 本次結論
 
