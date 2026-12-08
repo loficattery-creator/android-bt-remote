@@ -14,7 +14,7 @@ Android TV / Google TV 若內建且啟用相容的 Android TV Remote Service，�
 - 配對通道：TCP/TLS 6467，透過電視顯示的配對碼完成用戶端憑證配對。
 - 遙控通道：TCP/TLS 6466，使用已配對的用戶端憑證。
 - 裝置探索：優先使用 mDNS 服務 _androidtvremote2._tcp；探索失敗時提供手動 IP 輸入。
-- 遙控通道支援按鍵事件及文字訊息；文字訊息應使用協定原生文字輸入訊息，不可將中文轉成 HID keycode。
+- 遙控通道需先協商 IME feature（feature bit 4）；只有電視提供此功能時，才能使用 IME_BATCH_EDIT 及欄位／選取範圍同步傳送完整 Unicode 文字。不可把中文轉成 HID keycode，也不可只以未同步的盲目文字追加取代 IME 編輯流程。
 - 憑證及配對狀態需安全地保存在手機端；重新連線時使用既有憑證。使用者解除配對或電視拒絕憑證時，提示重新配對。
 
 注意：此協定是條件式支援，不代表所有 Android TV 廠牌韌體都包含、啟用或完整實作 Remote Service。其他電視平台（例如 Roku、webOS、Tizen、一般 Fire OS 裝置）不可假設支援此協定。
@@ -24,7 +24,7 @@ Android TV / Google TV 若內建且啟用相容的 Android TV Remote Service，�
 1. 保持現有藍牙 HID 連線及控制功能。
 2. 使用者選擇「Wi-Fi 文字輸入」時，掃描同一區域網路的相容 Android TV Remote Service。
 3. 找到裝置後顯示裝置資訊，首次連線依電視端提示輸入配對碼。
-4. 配對成功後，手機輸入欄使用 Android 輸入法；文字變更時以完整文字內容送出，需正確處理刪除、游標位置及送出時機，避免每個字元重複追加。
+4. 配對成功後，先確認電視 Configure 回報 IME feature，再取得目前欄位 ID、文字 counter 及 selection；手機輸入欄使用 Android 輸入法，透過 IME_BATCH_EDIT 同步文字替換、刪除及游標位置。
 5. Wi-Fi 連線或協定不可用時，清楚提示原因並允許使用者繼續使用 Bluetooth HID。
 6. 不可在未確認電視支援前，顯示「已支援中文直傳」或假裝文字已送達。
 
