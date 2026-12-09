@@ -1,0 +1,64 @@
+From ff47321292f300b0b9ccc19c6e00e385723f06b1 Mon Sep 17 00:00:00 2001
+From: Builder <build@local>
+Date: Wed, 9 Dec 2026 02:59:17 +0000
+Subject: [PATCH] Hide third-party library and project information rows
+
+---
+ .../btremote/ui/screens/SettingsScreen.kt     | 40 -------------------
+ 1 file changed, 40 deletions(-)
+
+diff --git a/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt b/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt
+index 0c364ec..04654f2 100644
+--- a/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt
++++ b/app/src/main/java/com/atharok/btremote/ui/screens/SettingsScreen.kt
+@@ -505,47 +505,7 @@ fun SettingsScreen(
+                 )
+             }
+
+-            SettingsText(
+-                text = stringResource(id = R.string.third_party_library),
+-                modifier = Modifier
+-                    .clickable {
+-                        navigateToThirdLibrariesScreen()
+-                    }
+-                    .fillMaxWidth()
+-                    .padding(
+-                        horizontal = horizontalPadding,
+-                        vertical = verticalPadding
+-                    )
+-            )
+-
+-            SettingsText(
+-                text = stringResource(id = R.string.website),
+-                modifier = Modifier
+-                    .clickable {
+-                        uriHandler.openUri(WEB_SITE_LINK)
+-                    }
+-                    .fillMaxWidth()
+-                    .padding(
+-                        horizontal = horizontalPadding,
+-                        vertical = verticalPadding
+-                    )
+-            )
+ 
+-            Column(
+-                modifier = Modifier
+-                    .clickable {
+-                        uriHandler.openUri(SOURCE_CODE_LINK)
+-                    }
+-                    .fillMaxWidth()
+-                    .padding(
+-                        horizontal = horizontalPadding,
+-                        vertical = verticalPadding
+-                    ),
+-                verticalArrangement = Arrangement.spacedBy(dimensionResource(id = R.dimen.padding_min))
+-            ) {
+-                TextNormal(text = stringResource(id = R.string.source_code))
+-                TextNormalSecondary(text = stringResource(id = R.string.code_version, context.getAppVersion()))
+-            }
+
+         }
+     }
+ }
+-- 
+2.47.3
